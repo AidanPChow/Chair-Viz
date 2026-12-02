@@ -1,0 +1,171 @@
+int activeTrig[6] = {30, 32, 34, 36, 38, 40}; // trigger pins
+int activeEcho[6] = {31, 33, 35, 37, 39, 41}; // echo pins
+
+long duration; // defines distance variables
+long cm[6] = {0, 0, 0, 0, 0, 0};
+int sensorActive = 0;
+
+int buzzerOn = 0; // buzzer on/off variables
+bool detect = false;
+
+float range = 0; // defines potetniometer data storing variables
+float volume = 0;
+
+float onDuty = 0; // variables for pwm of sound to control volume
+float offDuty = 4;
+ 
+void setup() {
+  Serial.begin (9600);
+  for (int i = 0; i < 6; i++){ // pin mode for sensors
+    pinMode(activeTrig[i], OUTPUT);
+    pinMode(activeEcho[i], INPUT);
+  }
+  pinMode(A15, INPUT); // pin mode potentiometers
+  pinMode(A14, INPUT);
+  pinMode(44, OUTPUT); // pin mode buzzers
+  pinMode(45, OUTPUT);
+}
+
+void loop() {
+  for (int i = 0; i < 3; i++) { // loops 3 times for 3 sets of 2 sensors
+    
+    digitalWrite(activeTrig[i], LOW); // trigger pin outputs ultrasound
+    delayMicroseconds(5);
+    digitalWrite(activeTrig[i], HIGH);
+    delayMicroseconds(10);
+    digitalWrite(activeTrig[i], LOW); 
+       
+    pinMode(activeEcho[i], INPUT); // echo pin listens for ultrasound
+    duration = pulseIn(activeEcho[i], HIGH, 15000); // captures time for ping
+    if (duration == 0){ // deals with time out case
+      cm[i] = 70;
+    }
+    else {
+      cm[i] = (duration/2) * 0.0343; // unit conversion to cm 
+    }
+    
+    if (cm[i] > 70){ // max cm 70 to keep within data range
+      cm[i] = 70;
+    }
+
+    delay(30);
+    int j = i+3; // sets new varaible j to define second sensor
+
+    digitalWrite(activeTrig[j], LOW); // trigger pin output
+    delayMicroseconds(5);
+    digitalWrite(activeTrig[j], HIGH);
+    delayMicroseconds(10);
+    digitalWrite(activeTrig[j], LOW);
+    
+    pinMode(activeEcho[j], INPUT); // 2nd sensor distance is captured
+    duration = pulseIn(activeEcho[j], HIGH, 15000);
+    if (duration == 0){ // deals with time out case
+      cm[j] = 70;
+    }
+    else {
+      cm[j] = (duration/2) * 0.0343; // unit conversion to cm 
+    }
+    
+    if (cm[j] > 70){ // sets 2nd sensor max to 70 cm
+      cm[j] = 70;
+    }
+    delay(30);
+
+    
+    Serial.print("sensor: ");
+    Serial.print(i+1);
+    Serial.print(" cm: ");
+    Serial.println(cm[i]);
+    Serial.print("sensor: ");
+    Serial.print(j+1);
+    Serial.print(" cm: ");
+    Serial.println(cm[j]);
+    
+    
+    // buzzer code start
+
+    if (i == 0){
+      if (cm[i] < 40 || cm[i] > 75){
+        detect = true;
+      }
+    }
+    else if (cm[i] < range){
+      detect = true;
+    }
+
+    if (j == 5){
+      if (cm[j] < 40 || cm[j] > 75){
+        detect = true;
+      }
+    }
+    else if (cm[j] < range){
+      if (j == 4){
+        range = 30;
+      }
+      detect = true;
+      range = 50;
+    }
+    
+    if (detect == true){
+      buzzerOn += 1;
+      detect = false;
+    } 
+    else {
+      buzzerOn = 0;
+    }
+    
+    if (buzzerOn == 1){ // rechecks value for the first positive result
+      i -= 1;
+    } 
+    else if (buzzerOn == 2){
+      for (int k = 0; k < 25; k++){ // repeats 4 ms loop 20 times for 100 total ms
+        if (onDuty > 0){ // buzzers are on
+          tone(44, 1000); // alternates buzzers for more sound
+          delayMicroseconds(onDuty*500);
+          noTone(44);
+          tone(45, 1000);
+          delayMicroseconds(onDuty*500); 
+        }
+        noTone(45);
+        delayMicroseconds(offDuty*1000); // buzzers are off
+      }
+      buzzerOn = 0;
+      delay(20);
+    } 
+    else {
+      delay(20); // 20 second delay if no buzz
+    }
+  volume = analogRead(A15); // sets potentiometer values
+  range = analogRead(A14);
+  volume /= 10.23; // volume set 0 - 100
+  range /= 20.46;
+  range += 10; // range set 10-60
+  range = 50;
+  /*
+  Serial.print("volume: ");
+  Serial.println(volume);
+  Serial.print("Range: ");
+  Serial.println(range);
+*/
+  
+  if (volume < 10){ // no sound if volume is less than 10
+    onDuty = 0;
+  }
+  if (volume >= 10 && volume < 30){ // sets onDuty to 0.6 if 10-29 volume
+    onDuty = 0.3;
+  }
+  if (volume >= 30 && volume < 50){ // sets onDuty to 0.9 if 30-49 volume
+    onDuty = 0.8;
+  }
+  if (volume >= 50 && volume < 70){ // sets onDuty to 1.5 if 50-69 volume
+    onDuty = 1.4;
+  }
+  if (volume >= 70 && volume < 90){  // sets onDuty to 2.2 if 70-89 volume
+    onDuty = 3;
+  }  
+  if (volume >= 90){ // max volume above 90
+    onDuty = 4;
+  }
+  offDuty = 4 - onDuty;
+  }   
+}
